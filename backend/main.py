@@ -5,7 +5,7 @@ import base64
 import requests
 from datetime import datetime
 from typing import Optional, List
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
@@ -17,7 +17,7 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 load_dotenv()
 
 from database import (
-    SessionLocal, init_db, get_db, User, ClassSession, ClassEnrollment, CaseModel, EvaluationSubmission
+    DB_PATH, SessionLocal, init_db, get_db, User, ClassSession, ClassEnrollment, CaseModel, EvaluationSubmission
 )
 from auth import (
     hash_password, verify_password, generate_user_code, generate_class_code,
@@ -25,6 +25,7 @@ from auth import (
 )
 from seed import seed_default_cases
 from agent import evaluator_app, analyze_student_fallacies
+from storage_sync import download_db_from_gcs, upload_db_to_gcs, is_gcs_enabled
 
 app = FastAPI(title="API de Evaluación de Coherencia Argumentativa Jurídica")
 
@@ -44,12 +45,29 @@ DEEPGRAM_API_KEY = os.environ.get("DEEPGRAM_API_KEY", "")
 # Inicialización de la base de datos al arrancar
 @app.on_event("startup")
 def on_startup():
+    downloaded = download_db_from_gcs(DB_PATH)
     init_db()
     db = SessionLocal()
     try:
         seed_default_cases(db)
     finally:
         db.close()
+    if is_gcs_enabled() and not downloaded:
+        upload_db_to_gcs(DB_PATH)
+
+
+# Sincronización automática con Google Cloud Storage tras operaciones de escritura
+@app.middleware("http")
+async def gcs_persistence_middleware(request: Request, call_next):
+    response = await call_next(request)
+    if (
+        is_gcs_enabled()
+        and request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and response.status_code < 400
+        and request.url.path not in ("/api/transcribe", "/api/analyze-fallacies", "/api/auth/login")
+    ):
+        upload_db_to_gcs(DB_PATH)
+    return response
 
 
 # ==========================================

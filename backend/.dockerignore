@@ -7,3 +7,7 @@ __pycache__
 .git
 .gitignore
 test_*.py
+data/*.db
+data/*.db-journal
+*.db
+*.db-journal

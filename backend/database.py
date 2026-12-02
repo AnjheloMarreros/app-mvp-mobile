@@ -1,7 +1,7 @@
 import os
 from datetime import datetime
 from sqlalchemy import (
-    create_engine, Column, Integer, String, Text, Boolean, DateTime, Float, ForeignKey, text
+    create_engine, Column, Integer, String, Text, Boolean, DateTime, Float, ForeignKey, text, inspect
 )
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
@@ -10,11 +10,19 @@ DATA_DIR = os.path.join(BASE_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
 DB_PATH = os.path.join(DATA_DIR, "app.db")
-DATABASE_URL = f"sqlite:///{DB_PATH}"
 
+# Detección automática:
+# - En Cloud Run (producción): lee la variable de entorno DATABASE_URL (ej. PostgreSQL)
+# - En Local (desarrollo): si no hay DATABASE_URL, usa SQLite local en backend/data/app.db
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip() or f"sqlite:///{DB_PATH}"
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False}
+    connect_args=connect_args,
+    pool_pre_ping=True
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -107,18 +115,28 @@ class EvaluationSubmission(Base):
 
 def init_db():
     Base.metadata.create_all(bind=engine)
+    inspector = inspect(engine)
+
+    migrations = {
+        "class_sessions": [
+            ("rubric_weights", "TEXT"),
+        ],
+        "evaluation_submissions": [
+            ("teacher_comment", "TEXT"),
+            ("teacher_comment_at", "TIMESTAMP" if not DATABASE_URL.startswith("sqlite") else "DATETIME"),
+            ("fallacy_analysis", "TEXT"),
+        ],
+    }
+
     with engine.connect() as conn:
-        for alter_sql in [
-            "ALTER TABLE class_sessions ADD COLUMN rubric_weights TEXT;",
-            "ALTER TABLE evaluation_submissions ADD COLUMN teacher_comment TEXT;",
-            "ALTER TABLE evaluation_submissions ADD COLUMN teacher_comment_at DATETIME;",
-            "ALTER TABLE evaluation_submissions ADD COLUMN fallacy_analysis TEXT;"
-        ]:
-            try:
-                conn.execute(text(alter_sql))
-                conn.commit()
-            except Exception:
-                pass
+        for table_name, columns in migrations.items():
+            if not inspector.has_table(table_name):
+                continue
+            existing_cols = {col["name"] for col in inspector.get_columns(table_name)}
+            for col_name, col_type in columns:
+                if col_name not in existing_cols:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_type};"))
+                    conn.commit()
 
 
 def get_db():
