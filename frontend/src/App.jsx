@@ -14,7 +14,7 @@ import {
   Search, Mic, MicOff, Send, Scale, BookOpen, AlertCircle,
   CheckCircle2, Copy, Check, RotateCcw, ArrowLeft,
   FileText, HelpCircle, Layers, Edit3,
-  ChevronDown, ChevronUp, X, Sparkles
+  ChevronDown, ChevronUp, X, ShieldAlert, ShieldCheck
 } from 'lucide-react';
 import './index.css';
 
@@ -49,6 +49,10 @@ function MainApp() {
   const [loadingStep, setLoadingStep] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [copied, setCopied] = useState(false);
+
+  // Detector de falacias en tiempo real
+  const [isCheckingFallacies, setIsCheckingFallacies] = useState(false);
+  const [fallacyAnalysisResult, setFallacyAnalysisResult] = useState(null);
 
   // Voice Dictation State
   const [isRecording, setIsRecording] = useState(false);
@@ -361,6 +365,31 @@ function MainApp() {
     }
   };
 
+  // Fallacy Check
+  const handleCheckFallacies = async () => {
+    if (!argumentText.trim() || !selectedCase) return;
+    setIsCheckingFallacies(true);
+    setErrorMessage('');
+    try {
+      const res = await authFetch('/api/analyze-fallacies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          student_argument: argumentText.trim(),
+          case_id: selectedCase.id
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Error analizando falacias');
+      setFallacyAnalysisResult(data.analysis);
+    } catch (error) {
+      console.error("Error verificando falacias:", error);
+      setErrorMessage(`No se pudo verificar falacias: ${error.message}`);
+    } finally {
+      setIsCheckingFallacies(false);
+    }
+  };
+
   // Evaluation
   const handleEvaluate = async () => {
     if (!argumentText.trim() || !selectedCase) return;
@@ -616,6 +645,7 @@ ${evaluation.final_feedback}
                           setSelectedCase(c);
                           setEvaluation(null);
                           setArgumentText('');
+                          setFallacyAnalysisResult(null);
                           setIsEditingText(false);
                           setShowTemplate(false);
                           setShowExample(false);
@@ -964,15 +994,37 @@ ${evaluation.final_feedback}
                             </span>
                           </div>
 
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ gap: '0.35rem', borderColor: 'hsl(var(--accent-color) / 0.5)', color: 'hsl(var(--accent-color))' }}
+                              onClick={handleCheckFallacies}
+                              disabled={isLoading || isCheckingFallacies || !argumentText.trim()}
+                              title="Analizar en tiempo real si incurres en falacias lógicas antes de enviar"
+                            >
+                              {isCheckingFallacies ? (
+                                <>
+                                  <div className="loading-spinner" style={{ width: '13px', height: '13px', borderWidth: '2px' }}></div>
+                                  Analizando...
+                                </>
+                              ) : (
+                                <>
+                                  <ShieldAlert size={14} />
+                                  Detectar Falacias
+                                </>
+                              )}
+                            </button>
+
                             <button
                               className="btn-secondary"
                               onClick={() => {
                                 setArgumentText('');
+                                setFallacyAnalysisResult(null);
                                 setIsEditingText(false);
                                 setEvaluation(null);
                               }}
-                              disabled={isLoading}
+                              disabled={isLoading || isCheckingFallacies}
                             >
                               <RotateCcw size={14} />
                               Reiniciar
@@ -984,7 +1036,7 @@ ${evaluation.final_feedback}
                                 setIsEditingText(false);
                                 handleEvaluate();
                               }}
-                              disabled={isLoading || !argumentText.trim() || backendStatus === 'offline'}
+                              disabled={isLoading || isCheckingFallacies || !argumentText.trim() || backendStatus === 'offline'}
                             >
                               {isLoading ? (
                                 <>
@@ -1000,6 +1052,84 @@ ${evaluation.final_feedback}
                             </button>
                           </div>
                         </div>
+
+                        {/* Vista previa en tiempo real del detector de falacias */}
+                        {fallacyAnalysisResult && (
+                          <div className="fallacy-preview-card" style={{
+                            marginTop: '0.75rem',
+                            padding: '1rem',
+                            borderRadius: 'var(--radius-md)',
+                            background: fallacyAnalysisResult.has_fallacies ? 'hsl(var(--danger-color) / 0.08)' : 'hsl(var(--success-color) / 0.08)',
+                            border: `1.5px solid ${fallacyAnalysisResult.has_fallacies ? 'hsl(var(--danger-color) / 0.4)' : 'hsl(var(--success-color) / 0.4)'}`
+                          }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                {fallacyAnalysisResult.has_fallacies ? (
+                                  <ShieldAlert size={18} style={{ color: 'hsl(var(--danger-color))' }} />
+                                ) : (
+                                  <ShieldCheck size={18} style={{ color: 'hsl(var(--success-color))' }} />
+                                )}
+                                <h4 style={{
+                                  fontSize: '0.98rem',
+                                  fontWeight: 800,
+                                  margin: 0,
+                                  color: fallacyAnalysisResult.has_fallacies ? 'hsl(var(--danger-color))' : 'hsl(var(--success-color))'
+                                }}>
+                                  {fallacyAnalysisResult.has_fallacies ? '⚠️ Alerta de Falacias Lógicas en Tiempo Real' : '✓ Argumento Formalmente Válido'}
+                                </h4>
+                              </div>
+                              <button
+                                className="btn-icon-close"
+                                style={{ width: '22px', height: '22px' }}
+                                onClick={() => setFallacyAnalysisResult(null)}
+                                title="Cerrar diagnóstico"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
+
+                            <p style={{ fontSize: '0.86rem', color: 'hsl(var(--text-primary))', marginBottom: '0.75rem', lineHeight: '1.5' }}>
+                              {fallacyAnalysisResult.overall_logic_assessment}
+                            </p>
+
+                            {fallacyAnalysisResult.has_fallacies && fallacyAnalysisResult.fallacies?.length > 0 && (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                                {fallacyAnalysisResult.fallacies.map((f, idx) => (
+                                  <div key={idx} style={{
+                                    background: 'hsl(var(--bg-card))',
+                                    border: '1px solid hsl(var(--danger-color) / 0.3)',
+                                    borderRadius: 'var(--radius-sm)',
+                                    padding: '0.75rem',
+                                    fontSize: '0.84rem'
+                                  }}>
+                                    <div style={{ fontWeight: 800, color: 'hsl(var(--danger-color))', marginBottom: '0.2rem' }}>
+                                      {idx + 1}. {f.fallacy_name}
+                                    </div>
+                                    <div style={{ marginBottom: '0.25rem', color: 'hsl(var(--text-secondary))' }}>
+                                      <strong>Fragmento detectado: </strong>
+                                      <em style={{ color: 'hsl(var(--text-primary))' }}>"{f.detected_text}"</em>
+                                    </div>
+                                    <div style={{ marginBottom: '0.35rem', color: 'hsl(var(--text-secondary))' }}>
+                                      <strong>Falla de inferencia: </strong>{f.explanation}
+                                    </div>
+                                    <div style={{
+                                      background: 'hsl(var(--success-color) / 0.1)',
+                                      padding: '0.45rem 0.65rem',
+                                      borderRadius: 'var(--radius-sm)',
+                                      borderLeft: '3px solid hsl(var(--success-color))'
+                                    }}>
+                                      <strong style={{ color: 'hsl(var(--success-color))' }}>Sugerencia de corrección: </strong>
+                                      <span>{f.formal_correction}</span>
+                                    </div>
+                                  </div>
+                                ))}
+                                <span style={{ fontSize: '0.78rem', color: 'hsl(var(--text-muted))', marginTop: '0.25rem' }}>
+                                  💡 Consejo: Puedes pulsar <strong>"Editar transcripción"</strong> arriba para ajustar tu postura antes de solicitar la calificación definitiva.
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
@@ -1176,6 +1306,86 @@ ${evaluation.final_feedback}
                           <div className="feedback-box">
                             {evaluation.final_feedback}
                           </div>
+                        </div>
+                      )}
+
+                      {/* Fallacy Analysis Result in Evaluation */}
+                      {evaluation.fallacy_analysis && (
+                        <div>
+                          <h4 className="section-title">
+                            {evaluation.fallacy_analysis.has_fallacies ? (
+                              <ShieldAlert size={18} style={{ color: 'hsl(var(--danger-color))' }} />
+                            ) : (
+                              <ShieldCheck size={18} style={{ color: 'hsl(var(--success-color))' }} />
+                            )}
+                            Análisis de Falacias Lógicas y Solidez Inferencial
+                          </h4>
+
+                          {evaluation.fallacy_analysis.has_fallacies && evaluation.fallacy_analysis.fallacies?.length > 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                              <div style={{
+                                background: 'hsl(var(--danger-color) / 0.08)',
+                                border: '1px solid hsl(var(--danger-color) / 0.3)',
+                                borderRadius: 'var(--radius-sm)',
+                                padding: '0.75rem',
+                                fontSize: '0.86rem'
+                              }}>
+                                <strong>Diagnóstico de Inferencia:</strong> {evaluation.fallacy_analysis.overall_logic_assessment}
+                              </div>
+                              {evaluation.fallacy_analysis.fallacies.map((f, idx) => (
+                                <div key={idx} style={{
+                                  background: 'hsl(var(--bg-card))',
+                                  border: '1px solid hsl(var(--danger-color) / 0.3)',
+                                  borderRadius: 'var(--radius-md)',
+                                  padding: '0.85rem',
+                                  fontSize: '0.84rem'
+                                }}>
+                                  <span style={{
+                                    background: 'hsl(var(--danger-color) / 0.15)',
+                                    color: 'hsl(var(--danger-color))',
+                                    fontWeight: 700,
+                                    padding: '0.15rem 0.5rem',
+                                    borderRadius: 'var(--radius-full)',
+                                    fontSize: '0.78rem'
+                                  }}>
+                                    {f.fallacy_name}
+                                  </span>
+                                  <div style={{ margin: '0.35rem 0', color: 'hsl(var(--text-secondary))' }}>
+                                    <strong>Fragmento: </strong><em style={{ color: 'hsl(var(--text-primary))' }}>"{f.detected_text}"</em>
+                                  </div>
+                                  <div style={{ marginBottom: '0.35rem', color: 'hsl(var(--text-secondary))' }}>
+                                    <strong>Por qué invalida el razonamiento: </strong>{f.explanation}
+                                  </div>
+                                  <div style={{
+                                    background: 'hsl(var(--success-color) / 0.08)',
+                                    borderLeft: '3px solid hsl(var(--success-color))',
+                                    padding: '0.45rem 0.65rem',
+                                    borderRadius: '0 var(--radius-sm) var(--radius-sm) 0'
+                                  }}>
+                                    <strong style={{ color: 'hsl(var(--success-color))' }}>Cómo corregirlo formalmente: </strong>
+                                    <span>{f.formal_correction}</span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div style={{
+                              background: 'hsl(var(--success-color) / 0.08)',
+                              border: '1px solid hsl(var(--success-color) / 0.3)',
+                              borderRadius: 'var(--radius-md)',
+                              padding: '0.75rem 1rem',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.6rem',
+                              fontSize: '0.88rem'
+                            }}>
+                              <ShieldCheck size={20} style={{ color: 'hsl(var(--success-color))', flexShrink: 0 }} />
+                              <div>
+                                <strong style={{ color: 'hsl(var(--success-color))' }}>Solidez Demostrada: </strong>
+                                <span>{evaluation.fallacy_analysis.overall_logic_assessment || 'Argumento consistente y libre de falacias formales o informales.'}</span>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
 

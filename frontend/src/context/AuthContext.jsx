@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect } from 'react';
 
 const AuthContext = createContext(null);
 
-export const API_BASE = 'http://localhost:8000';
+export const API_BASE = (import.meta.env.VITE_API_BASE || 'http://localhost:8000').replace(/\/$/, '');
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
@@ -83,6 +83,15 @@ export function AuthProvider({ children }) {
     setToken(null);
   };
 
+  const updateUser = (updatedUser) => {
+    setUser(prev => {
+      if (!prev) return updatedUser;
+      const merged = { ...prev, ...updatedUser };
+      localStorage.setItem('juris_user', JSON.stringify(merged));
+      return merged;
+    });
+  };
+
   // Helper fetch que inyecta automáticamente el token Bearer
   const authFetch = async (url, options = {}) => {
     const headers = {
@@ -98,7 +107,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, register, logout, authFetch, isLoadingAuth }}>
+    <AuthContext.Provider value={{ user, setUser, updateUser, token, login, register, logout, authFetch, isLoadingAuth }}>
       {children}
     </AuthContext.Provider>
   );

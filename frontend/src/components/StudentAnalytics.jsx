@@ -2,13 +2,14 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import {
   BarChart3, TrendingUp, Award, Target, CheckCircle2,
-  AlertTriangle, RotateCcw
+  RotateCcw, Trophy, Lock, Sparkles
 } from 'lucide-react';
 
 export default function StudentAnalytics() {
   const { authFetch } = useAuth();
   const [stats, setStats] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [badgeFilter, setBadgeFilter] = useState('all'); // 'all', 'unlocked', 'locked'
 
   useEffect(() => {
     fetchStats();
@@ -50,7 +51,7 @@ export default function StudentAnalytics() {
       <div className="tab-pane-container">
         <div className="loading-box info-card" style={{ marginTop: '1.5rem' }}>
           <div className="loading-spinner"></div>
-          <span>Calculando tus métricas de desempeño jurídico...</span>
+          <span>Calculando tus métricas de desempeño jurídico y logros...</span>
         </div>
       </div>
     );
@@ -64,7 +65,7 @@ export default function StudentAnalytics() {
           <h3>Sin datos suficientes para gráficos</h3>
           <p>
             Resuelve casos en la sección <strong>"Resolver Casos"</strong> para generar tus métricas de consistencia,
-            evolución de notas y análisis por criterios de la rúbrica.
+            evolución de notas y desbloquear tus primeras <strong>Insignias Académicas</strong>.
           </p>
         </div>
       </div>
@@ -76,8 +77,18 @@ export default function StudentAnalytics() {
     average_general,
     criteria_averages,
     timeline,
-    performance_levels
+    performance_levels,
+    badges = [],
+    badges_unlocked_count = 0,
+    total_badges = 8
   } = stats;
+
+  // Filtrar insignias
+  const filteredBadges = badges.filter(b => {
+    if (badgeFilter === 'unlocked') return b.unlocked;
+    if (badgeFilter === 'locked') return !b.unlocked;
+    return true;
+  });
 
   // Encontrar criterio más fuerte y más débil
   const criteriaList = [
@@ -89,7 +100,6 @@ export default function StudentAnalytics() {
 
   criteriaList.sort((a, b) => b.val - a.val);
   const bestCriteria = criteriaList[0];
-  const lowestCriteria = criteriaList[criteriaList.length - 1];
 
   // Configuración SVG para el gráfico de línea temporal
   const svgWidth = 600;
@@ -101,7 +111,6 @@ export default function StudentAnalytics() {
     const x = timeline.length === 1
       ? svgWidth / 2
       : paddingX + (index / (timeline.length - 1)) * (svgWidth - paddingX * 2);
-    // score 0 a 5 -> invertido para SVG (y = 0 arriba)
     const y = svgHeight - paddingY - (pt.score / 5) * (svgHeight - paddingY * 2);
     return { ...pt, x, y };
   });
@@ -116,13 +125,15 @@ export default function StudentAnalytics() {
     ? `${pathD} L ${points[points.length - 1].x} ${svgHeight - paddingY} L ${points[0].x} ${svgHeight - paddingY} Z`
     : '';
 
+  const overallBadgePercent = Math.round((badges_unlocked_count / (total_badges || 8)) * 100);
+
   return (
     <div className="tab-pane-container">
       <div className="pane-header-box">
         <div>
           <h2 className="pane-title">Panel de Desempeño y Analítica</h2>
           <p className="pane-subtitle">
-            Monitoreo gráfico de tu progreso y consolidación en argumentación jurídica.
+            Monitoreo gráfico de tu progreso, logros formativos y consolidación en argumentación jurídica.
           </p>
         </div>
         <button className="btn-secondary" onClick={fetchStats} title="Recalcular métricas">
@@ -159,47 +170,214 @@ export default function StudentAnalytics() {
           </div>
           <div className="kpi-value" style={{ fontSize: '1.25rem' }}>{bestCriteria.label}</div>
           <div className="kpi-label">Mayor Fortaleza</div>
-          <div className="kpi-sub" style={{ color: getScoreColor(bestCriteria.val) }}>
-            Promedio: {bestCriteria.val.toFixed(2)} / 5.0
+          <div className="kpi-sub" style={{ color: 'hsl(var(--success-color))' }}>
+            Promedio: {bestCriteria.val.toFixed(2)} / 5.00
           </div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-icon-pill" style={{ color: 'hsl(var(--warning-color))', backgroundColor: 'hsl(var(--warning-color) / 0.12)' }}>
-            <AlertTriangle size={20} />
+            <Trophy size={20} />
           </div>
-          <div className="kpi-value" style={{ fontSize: '1.25rem' }}>{lowestCriteria.label}</div>
-          <div className="kpi-label">Oportunidad de Mejora</div>
-          <div className="kpi-sub" style={{ color: getScoreColor(lowestCriteria.val) }}>
-            Promedio: {lowestCriteria.val.toFixed(2)} / 5.0
+          <div className="kpi-value">{badges_unlocked_count} / {total_badges}</div>
+          <div className="kpi-label">Insignias Desbloqueadas</div>
+          <div className="kpi-sub" style={{ color: 'hsl(var(--warning-color))' }}>
+            {overallBadgePercent}% de progresión académica
           </div>
         </div>
       </div>
 
-      {/* 2. Gráfico de Evolución Temporal (Timeline SVG) */}
-      <div className="chart-card info-card">
-        <div className="chart-header">
-          <div>
-            <h3 className="section-title" style={{ margin: 0 }}>
-              <TrendingUp size={18} />
-              Evolución Temporal de Calificaciones
-            </h3>
-            <p style={{ fontSize: '0.82rem', color: 'hsl(var(--text-secondary))', marginTop: '0.2rem' }}>
-              Puntaje promedio obtenido en cada caso resuelto cronológicamente.
-            </p>
+      {/* 2. SISTEMA DE GAMIFICACIÓN: INSIGNIAS Y LOGROS DE PROGRESIÓN */}
+      <div className="info-card" style={{ marginBottom: '1.5rem', border: '1px solid hsl(var(--primary-color) / 0.3)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <div style={{
+              background: 'hsl(var(--warning-color) / 0.15)',
+              color: 'hsl(var(--warning-color))',
+              padding: '0.45rem',
+              borderRadius: 'var(--radius-md)'
+            }}>
+              <Trophy size={22} />
+            </div>
+            <div>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>
+                Insignias y Logros de Progresión Académica
+              </h3>
+              <span style={{ fontSize: '0.8rem', color: 'hsl(var(--text-secondary))' }}>
+                Reconocimientos automáticos basados en consistencia, solidez de Toulmin y rigor lógico.
+              </span>
+            </div>
+          </div>
+
+          {/* Filtros de insignias */}
+          <div style={{ display: 'flex', gap: '0.35rem', background: 'hsl(var(--bg-color-tertiary))', padding: '0.25rem', borderRadius: 'var(--radius-sm)' }}>
+            <button
+              className={`btn-filter ${badgeFilter === 'all' ? 'active' : ''}`}
+              style={{
+                background: badgeFilter === 'all' ? 'hsl(var(--primary-color))' : 'transparent',
+                color: badgeFilter === 'all' ? '#fff' : 'hsl(var(--text-secondary))',
+                border: 'none', padding: '0.25rem 0.65rem', borderRadius: 'var(--radius-sm)', fontSize: '0.76rem', cursor: 'pointer', fontWeight: 600
+              }}
+              onClick={() => setBadgeFilter('all')}
+            >
+              Todas ({badges.length})
+            </button>
+            <button
+              className={`btn-filter ${badgeFilter === 'unlocked' ? 'active' : ''}`}
+              style={{
+                background: badgeFilter === 'unlocked' ? 'hsl(var(--success-color))' : 'transparent',
+                color: badgeFilter === 'unlocked' ? '#fff' : 'hsl(var(--text-secondary))',
+                border: 'none', padding: '0.25rem 0.65rem', borderRadius: 'var(--radius-sm)', fontSize: '0.76rem', cursor: 'pointer', fontWeight: 600
+              }}
+              onClick={() => setBadgeFilter('unlocked')}
+            >
+              Desbloqueadas ({badges_unlocked_count})
+            </button>
+            <button
+              className={`btn-filter ${badgeFilter === 'locked' ? 'active' : ''}`}
+              style={{
+                background: badgeFilter === 'locked' ? 'hsl(var(--text-muted))' : 'transparent',
+                color: badgeFilter === 'locked' ? '#fff' : 'hsl(var(--text-secondary))',
+                border: 'none', padding: '0.25rem 0.65rem', borderRadius: 'var(--radius-sm)', fontSize: '0.76rem', cursor: 'pointer', fontWeight: 600
+              }}
+              onClick={() => setBadgeFilter('locked')}
+            >
+              En progreso ({badges.length - badges_unlocked_count})
+            </button>
           </div>
         </div>
 
-        <div className="svg-chart-container">
-          <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="analytics-svg">
-            <defs>
-              <linearGradient id="scoreAreaGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="hsl(var(--primary-color))" stopOpacity="0.35" />
-                <stop offset="100%" stopColor="hsl(var(--primary-color))" stopOpacity="0.0" />
-              </linearGradient>
-            </defs>
+        {/* Barra de progreso global */}
+        <div style={{ marginBottom: '1.25rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.3rem' }}>
+            <span style={{ color: 'hsl(var(--text-muted))' }}>Nivel de maestría global</span>
+            <span style={{ fontWeight: 700, color: 'hsl(var(--warning-color))' }}>
+              {badges_unlocked_count} de {total_badges} logros alcanzados ({overallBadgePercent}%)
+            </span>
+          </div>
+          <div style={{ height: '7px', background: 'hsl(var(--bg-color-tertiary))', borderRadius: 'var(--radius-full)', overflow: 'hidden' }}>
+            <div style={{
+              width: `${overallBadgePercent}%`,
+              height: '100%',
+              background: 'linear-gradient(90deg, hsl(var(--primary-color)), hsl(var(--warning-color)))',
+              transition: 'width 0.4s ease'
+            }}></div>
+          </div>
+        </div>
 
-            {/* Grid horizontal lines */}
+        {/* Grilla de 8 Insignias */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '0.85rem' }}>
+          {filteredBadges.map((b) => (
+            <div
+              key={b.id}
+              style={{
+                background: b.unlocked ? 'hsl(var(--bg-card))' : 'hsl(var(--bg-card) / 0.5)',
+                border: `1.5px solid ${b.unlocked ? 'hsl(var(--warning-color) / 0.7)' : 'hsl(var(--border-color))'}`,
+                borderRadius: 'var(--radius-md)',
+                padding: '0.85rem',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                boxShadow: b.unlocked ? '0 0 12px hsl(var(--warning-color) / 0.15)' : 'none',
+                position: 'relative',
+                transition: 'all 0.2s ease'
+              }}
+            >
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
+                  <div style={{ fontSize: '1.8rem', lineHeight: 1 }}>{b.icon}</div>
+                  {b.unlocked ? (
+                    <span style={{
+                      background: 'hsl(var(--warning-color) / 0.2)',
+                      color: 'hsl(var(--warning-color))',
+                      fontSize: '0.7rem',
+                      fontWeight: 800,
+                      padding: '0.15rem 0.5rem',
+                      borderRadius: 'var(--radius-full)',
+                      border: '1px solid hsl(var(--warning-color) / 0.5)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.2rem'
+                    }}>
+                      <Sparkles size={10} />
+                      ¡Desbloqueada!
+                    </span>
+                  ) : (
+                    <span style={{
+                      background: 'hsl(var(--bg-color-tertiary))',
+                      color: 'hsl(var(--text-muted))',
+                      fontSize: '0.7rem',
+                      fontWeight: 600,
+                      padding: '0.15rem 0.45rem',
+                      borderRadius: 'var(--radius-full)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.2rem'
+                    }}>
+                      <Lock size={10} />
+                      {b.progress}%
+                    </span>
+                  )}
+                </div>
+
+                <h4 style={{
+                  fontSize: '0.95rem',
+                  fontWeight: 800,
+                  color: b.unlocked ? 'hsl(var(--text-primary))' : 'hsl(var(--text-secondary))',
+                  marginBottom: '0.25rem'
+                }}>
+                  {b.title}
+                </h4>
+
+                <p style={{
+                  fontSize: '0.78rem',
+                  color: 'hsl(var(--text-muted))',
+                  lineHeight: '1.45',
+                  marginBottom: '0.75rem'
+                }}>
+                  {b.description}
+                </p>
+              </div>
+
+              {/* Barra de progreso de la insignia */}
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: 'hsl(var(--text-muted))', marginBottom: '0.25rem' }}>
+                  <span>Progreso:</span>
+                  <span style={{ fontWeight: 700, color: b.unlocked ? 'hsl(var(--warning-color))' : 'hsl(var(--text-secondary))' }}>
+                    {b.target === 1 ? (b.unlocked ? '1/1' : '0/1') : `${b.current} / ${b.target}`}
+                  </span>
+                </div>
+                <div style={{ height: '5px', background: 'hsl(var(--bg-color-tertiary))', borderRadius: 'var(--radius-full)', overflow: 'hidden' }}>
+                  <div style={{
+                    width: `${b.progress}%`,
+                    height: '100%',
+                    background: b.unlocked ? 'hsl(var(--warning-color))' : 'hsl(var(--primary-color))',
+                    borderRadius: 'var(--radius-full)'
+                  }}></div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* 3. Evolución Temporal de Calificaciones */}
+      <div className="chart-card info-card" style={{ marginBottom: '1.5rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <div>
+            <h3 className="section-title" style={{ margin: 0 }}>
+              <TrendingUp size={18} />
+              Evolución de Calificaciones
+            </h3>
+            <span style={{ fontSize: '0.8rem', color: 'hsl(var(--text-secondary))' }}>
+              Puntaje obtenido a lo largo de cada caso evaluado cronológicamente.
+            </span>
+          </div>
+        </div>
+
+        <div className="svg-chart-wrapper">
+          <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="line-chart-svg">
+            {/* Líneas guía horizontales (1.0 a 5.0) */}
             {[1, 2, 3, 4, 5].map((lvl) => {
               const y = svgHeight - paddingY - (lvl / 5) * (svgHeight - paddingY * 2);
               return (
@@ -214,11 +392,12 @@ export default function StudentAnalytics() {
                     strokeWidth="1"
                   />
                   <text
-                    x={paddingX - 10}
+                    x={paddingX - 8}
                     y={y + 4}
                     fill="hsl(var(--text-muted))"
                     fontSize="10"
                     textAnchor="end"
+                    fontFamily="monospace"
                   >
                     {lvl}.0
                   </text>
@@ -226,10 +405,24 @@ export default function StudentAnalytics() {
               );
             })}
 
-            {/* Area fill */}
-            {areaD && <path d={areaD} fill="url(#scoreAreaGradient)" />}
+            {/* Área sombreada bajo la curva */}
+            {areaD && (
+              <path
+                d={areaD}
+                fill="url(#lineGradient)"
+                opacity="0.35"
+              />
+            )}
 
-            {/* Main trend line */}
+            {/* Gradiente para el área */}
+            <defs>
+              <linearGradient id="lineGradient" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="hsl(var(--primary-color))" stopOpacity="0.8" />
+                <stop offset="100%" stopColor="hsl(var(--primary-color))" stopOpacity="0.0" />
+              </linearGradient>
+            </defs>
+
+            {/* Trazo de línea */}
             {pathD && (
               <path
                 d={pathD}
@@ -241,13 +434,13 @@ export default function StudentAnalytics() {
               />
             )}
 
-            {/* Data points */}
-            {points.map((pt, i) => (
-              <g key={i}>
+            {/* Puntos y etiquetas */}
+            {points.map((pt, idx) => (
+              <g key={idx} className="chart-point-group">
                 <circle
                   cx={pt.x}
                   cy={pt.y}
-                  r={5}
+                  r="5"
                   fill="hsl(var(--bg-card))"
                   stroke={getScoreColor(pt.score)}
                   strokeWidth="3"
@@ -255,7 +448,7 @@ export default function StudentAnalytics() {
                 <text
                   x={pt.x}
                   y={pt.y - 10}
-                  fill={getScoreColor(pt.score)}
+                  fill="hsl(var(--text-primary))"
                   fontSize="11"
                   fontWeight="700"
                   textAnchor="middle"
@@ -265,11 +458,11 @@ export default function StudentAnalytics() {
                 <text
                   x={pt.x}
                   y={svgHeight - 10}
-                  fill="hsl(var(--text-secondary))"
-                  fontSize="10"
+                  fill="hsl(var(--text-muted))"
+                  fontSize="9"
                   textAnchor="middle"
                 >
-                  {pt.date}
+                  {pt.case_title.length > 9 ? pt.case_title.slice(0, 9) + '..' : pt.case_title}
                 </text>
               </g>
             ))}
@@ -277,43 +470,43 @@ export default function StudentAnalytics() {
         </div>
       </div>
 
-      <div className="analytics-double-grid">
-        {/* 3. Gráfico de Promedios por Criterio de la Rúbrica */}
+      {/* 4. Gráficos de Criterios y Distribución de Niveles */}
+      <div className="analytics-two-col-grid">
+        {/* 4.1 Criterios de la Rúbrica */}
         <div className="chart-card info-card">
           <h3 className="section-title">
-            <Target size={18} />
+            <Award size={18} />
             Promedios por Criterio de la Rúbrica
           </h3>
           <p style={{ fontSize: '0.82rem', color: 'hsl(var(--text-secondary))', marginBottom: '1.25rem' }}>
-            Desempeño acumulado en las 4 dimensiones de argumentación jurídica (escala 1 a 5).
+            Desempeño consolidado en cada una de las 4 competencias jurídicas evaluadas.
           </p>
 
           <div className="criteria-bars-list">
             {[
-              { key: 'estructura_logica', label: 'Estructura Lógica', desc: 'Premisas y conclusión' },
-              { key: 'relevancia_pertinencia', label: 'Relevancia y Pertinencia', desc: 'Ajuste al caso y leyes peruanas' },
-              { key: 'consistencia_logica', label: 'Consistencia Lógica', desc: 'Solidez sin falacias' },
-              { key: 'cohesion_calidad', label: 'Cohesión Discursiva', desc: 'Claridad y vocabulario forense' },
+              { key: 'estructura_logica', label: 'Estructura Lógica del Argumento', val: criteria_averages.estructura_logica, desc: 'Toulmin: Datos, Garantía, Respaldo y Conclusión' },
+              { key: 'relevancia_pertinencia', label: 'Relevancia y Pertinencia Normativa', val: criteria_averages.relevancia_pertinencia, desc: 'Alineamiento con hechos del caso y leyes peruanas' },
+              { key: 'consistencia_logica', label: 'Consistencia Lógica del Razonamiento', val: criteria_averages.consistencia_logica, desc: 'Ausencia de falacias, sesgos y contradicciones' },
+              { key: 'cohesion_calidad', label: 'Cohesión y Calidad Discursiva Oral', val: criteria_averages.cohesion_calidad, desc: 'Claridad, conectores jurídicos y elocuencia' },
             ].map((c) => {
-              const val = criteria_averages[c.key] || 0;
-              const percentage = Math.max((val / 5) * 100, val > 0 ? 20 : 0);
-              const color = getScoreColor(val);
+              const pct = (c.val / 5) * 100;
+              const color = getScoreColor(c.val);
 
               return (
-                <div key={c.key} className="criteria-progress-row">
-                  <div className="criteria-row-header">
+                <div key={c.key} className="criteria-bar-item">
+                  <div className="criteria-bar-header">
                     <div>
-                      <span className="criteria-title">{c.label}</span>
-                      <span className="criteria-desc">{c.desc}</span>
+                      <span className="criteria-bar-label">{c.label}</span>
+                      <span className="criteria-bar-sub">{c.desc}</span>
                     </div>
-                    <span className="criteria-score-val" style={{ color }}>
-                      {val.toFixed(2)} <small>/ 5.00</small>
+                    <span className="criteria-bar-score" style={{ color }}>
+                      {c.val.toFixed(2)} / 5.00
                     </span>
                   </div>
-                  <div className="rubric-score-bar-bg" style={{ height: '10px' }}>
+                  <div className="criteria-bar-track">
                     <div
-                      className="rubric-score-bar-fill"
-                      style={{ width: `${percentage}%`, backgroundColor: color }}
+                      className="criteria-bar-fill"
+                      style={{ width: `${pct}%`, backgroundColor: color }}
                     ></div>
                   </div>
                 </div>
@@ -322,7 +515,7 @@ export default function StudentAnalytics() {
           </div>
         </div>
 
-        {/* 4. Gráfico de Distribución de Niveles de Desempeño */}
+        {/* 4.2 Gráfico de Distribución de Niveles de Desempeño */}
         <div className="chart-card info-card">
           <h3 className="section-title">
             <BarChart3 size={18} />

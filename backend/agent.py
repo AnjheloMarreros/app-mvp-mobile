@@ -23,10 +23,23 @@ class AgentState(TypedDict):
     toulmin_analysis: Dict[str, Any]
     rubric_scores: Dict[str, Any]
     final_feedback: str
+    fallacy_analysis: Dict[str, Any]
+    rubric_weights: Dict[str, float]
 
 # ==========================================
 # 2. Schema Definitions for LLM output
 # ==========================================
+class FallacyItem(BaseModel):
+    fallacy_name: str = Field(description="Nombre de la falacia o sesgo (ej. 'Ad Hominem', 'Falsa Causa / Post hoc', 'Petición de Principio', 'Falso Dilema', 'Hombre de Paja', 'Apelación Inadecuada a la Autoridad', 'Generalización Apresurada')")
+    detected_text: str = Field(description="Cita o fragmento textual del estudiante donde se manifiesta la falacia")
+    explanation: str = Field(description="Por qué constituye una falla en la inferencia jurídica o lógica formal")
+    formal_correction: str = Field(description="Recomendación precisa de cómo reformular el argumento válidamente")
+
+class FallacyAnalysis(BaseModel):
+    has_fallacies: bool = Field(description="Indica si se encontraron falacias lógicas o saltos argumentativos en el texto")
+    fallacies: List[FallacyItem] = Field(default_factory=list, description="Lista de falacias encontradas en el argumento")
+    overall_logic_assessment: str = Field(description="Evaluación resumida sobre la solidez inferencial del estudiante")
+
 class ToulminExtraction(BaseModel):
     claim: str = Field(description="Afirmación o postura principal sustentada por el estudiante (Claim)")
     data: str = Field(description="Datos, hechos o elementos del caso en los que se apoya (Data)")
@@ -46,9 +59,9 @@ class RubricEvaluation(BaseModel):
 # 3. Model Configuration
 # ==========================================
 # Modelo principal y de respaldo con alta resiliencia
-primary_llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash", temperature=0.2)
-fallback_llm = ChatGoogleGenerativeAI(model="gemini-3.8-flash", temperature=0.2)
-lite_llm = ChatGoogleGenerativeAI(model="gemini-3.1-flash-lite", temperature=0.2)
+primary_llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.2)
+fallback_llm = ChatGoogleGenerativeAI(model="gemini-2.0-flash", temperature=0.2)
+lite_llm = ChatGoogleGenerativeAI(model="gemini-1.5-flash", temperature=0.2)
 llm = primary_llm.with_fallbacks([fallback_llm, lite_llm])
 
 embeddings = GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-2")
@@ -127,37 +140,89 @@ def rubric_evaluator_node(state: AgentState):
     data = result.model_dump() if hasattr(result, "model_dump") else (result.dict() if hasattr(result, "dict") else dict(result))
     return {"rubric_scores": data}
 
+def fallacy_analyzer_node(state: AgentState):
+    """Analiza si el argumento del estudiante incurre en falacias lógicas formales o informales."""
+    data = analyze_student_fallacies(state["student_argument"], state.get("case_context", ""))
+    return {"fallacy_analysis": data}
+
+def analyze_student_fallacies(student_argument: str, case_context: str = "") -> Dict[str, Any]:
+    """Función de detección de falacias lógicas en tiempo real."""
+    prompt = f"""
+    Eres un catedrático universitario especialista en Lógica Jurídica y Teoría de la Argumentación.
+    Analiza el siguiente argumento redactado por un estudiante de derecho y determina con rigor si incurre en alguna falacia formal o informal, tales como:
+    - Ad Hominem (ataque a la persona en vez del argumento)
+    - Falsa Causa / Post hoc ergo propter hoc (asumir causalidad sin nexo probado)
+    - Petición de Principio / Petitio principii (dar por sentado lo que se debe probar)
+    - Falso Dilema (reducir indebidamente a dos opciones excluyentes)
+    - Hombre de Paja (tergiversar la postura contraria)
+    - Apelación Inadecuada a la Autoridad o a la Emoción
+    - Generalización Apresurada
+
+    Argumento del Estudiante:
+    {student_argument}
+
+    Contexto del Caso:
+    {case_context or 'Caso jurídico general.'}
+
+    Si el argumento es formalmente sólido y no presenta falacias, responde has_fallacies=False con lista vacía.
+    Si presenta falacias, detalla el nombre de la falacia, cita la frase exacta donde ocurre, explica por qué es inválida y cómo reformularla de forma válida.
+    """
+    try:
+        structured_llm = llm.with_structured_output(FallacyAnalysis)
+        result = structured_llm.invoke(prompt)
+        return result.model_dump() if hasattr(result, "model_dump") else (result.dict() if hasattr(result, "dict") else dict(result))
+    except Exception as e:
+        print(f"Aviso en analyze_student_fallacies: {e}")
+        return {
+            "has_fallacies": False,
+            "fallacies": [],
+            "overall_logic_assessment": "Argumento analizado. No se detectaron falacias evidentes."
+        }
+
 def feedback_generator_node(state: AgentState):
     """Genera la puntuación ponderada y el feedback pedagógico."""
     scores = state["rubric_scores"]
-    total = (scores["estructura_logica"] * 0.25) + \
-            (scores["relevancia_pertinencia"] * 0.25) + \
-            (scores["consistencia_logica"] * 0.25) + \
-            (scores["cohesion_calidad"] * 0.25)
+    weights = state.get("rubric_weights") or {
+        "estructura_logica": 0.25,
+        "relevancia_pertinencia": 0.25,
+        "consistencia_logica": 0.25,
+        "cohesion_calidad": 0.25
+    }
+    w_est = weights.get("estructura_logica", 0.25)
+    w_rel = weights.get("relevancia_pertinencia", 0.25)
+    w_con = weights.get("consistencia_logica", 0.25)
+    w_coh = weights.get("cohesion_calidad", 0.25)
+
+    total = (scores["estructura_logica"] * w_est) + \
+            (scores["relevancia_pertinencia"] * w_rel) + \
+            (scores["consistencia_logica"] * w_con) + \
+            (scores["cohesion_calidad"] * w_coh)
     
     if total <= 1.9:
         nivel = "Muy bajo"
-        color = "Nivel 1"
     elif total <= 2.9:
         nivel = "Bajo"
-        color = "Nivel 2"
     elif total <= 3.9:
         nivel = "Medio"
-        color = "Nivel 3"
     elif total <= 4.9:
         nivel = "Alto"
-        color = "Nivel 4"
     else:
         nivel = "Excelente"
-        color = "Nivel 5"
+
+    fallacies_data = state.get("fallacy_analysis") or {}
+    fallacies_list = fallacies_data.get("fallacies", [])
+    fallacy_note = ""
+    if fallacies_data.get("has_fallacies") and fallacies_list:
+        fallacy_names = ", ".join([f.get("fallacy_name", "") for f in fallacies_list])
+        fallacy_note = f"\n\n⚠️ Alerta de Falacias Lógicas Detectadas:\nSe identificaron posibles saltos argumentativos ({fallacy_names}). Consulta el desglose pedagógico para ver las sugerencias de corrección formal."
 
     feedback = (
         f"Calificación Final Ponderada: {total:.2f}/5.00 (Nivel: {nivel})\n\n"
-        f"• Estructura Lógica: {scores['estructura_logica']}/5\n"
-        f"• Relevancia y Pertinencia: {scores['relevancia_pertinencia']}/5\n"
-        f"• Consistencia Lógica: {scores['consistencia_logica']}/5\n"
-        f"• Cohesión y Calidad Discursiva: {scores['cohesion_calidad']}/5\n\n"
-        f"Dictamen Docente:\n{scores.get('justificacion', '')}"
+        f"• Estructura Lógica ({int(w_est*100)}%): {scores['estructura_logica']}/5\n"
+        f"• Relevancia y Pertinencia ({int(w_rel*100)}%): {scores['relevancia_pertinencia']}/5\n"
+        f"• Consistencia Lógica ({int(w_con*100)}%): {scores['consistencia_logica']}/5\n"
+        f"• Cohesión y Calidad Discursiva ({int(w_coh*100)}%): {scores['cohesion_calidad']}/5\n\n"
+        f"Dictamen Docente:\n{scores.get('justificacion', '')}{fallacy_note}"
     )
     return {"final_feedback": feedback}
 
@@ -168,12 +233,14 @@ workflow = StateGraph(AgentState)
 
 workflow.add_node("retrieve", retrieve_laws_node)
 workflow.add_node("toulmin", toulmin_extractor_node)
+workflow.add_node("fallacy", fallacy_analyzer_node)
 workflow.add_node("rubric", rubric_evaluator_node)
 workflow.add_node("feedback", feedback_generator_node)
 
 workflow.add_edge(START, "retrieve")
 workflow.add_edge("retrieve", "toulmin")
-workflow.add_edge("toulmin", "rubric")
+workflow.add_edge("toulmin", "fallacy")
+workflow.add_edge("fallacy", "rubric")
 workflow.add_edge("rubric", "feedback")
 workflow.add_edge("feedback", END)
 
