@@ -33,7 +33,7 @@ export default function AccessibilityMenu() {
     <>
       {/* Botón Flotante de Acceso Rápido (Se puede mostrar u ocultar en cualquier momento) */}
       {showFloatingTrigger && (
-        <div className="a11y-floating-container">
+        <div className="a11y-floating-container no-print">
           <button
             type="button"
             className="a11y-floating-trigger"
@@ -69,7 +69,7 @@ export default function AccessibilityMenu() {
 
       {/* Modal / Panel de Accesibilidad */}
       {isMenuOpen && (
-        <div className="a11y-modal-backdrop" onClick={() => setIsMenuOpen(false)}>
+        <div className="a11y-modal-backdrop no-print" onClick={() => setIsMenuOpen(false)}>
           <div
             className="a11y-modal-panel"
             onClick={(e) => e.stopPropagation()}

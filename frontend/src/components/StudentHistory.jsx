@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import {
   Clock, CheckCircle2, ChevronRight, Layers, Trash2, AlertTriangle,
-  Calendar, RotateCcw, FileText, X, AlertCircle
+  Calendar, RotateCcw, FileText, X, AlertCircle, MessageSquare, ShieldAlert, ShieldCheck
 } from 'lucide-react';
 
 export default function StudentHistory() {
@@ -80,7 +80,7 @@ export default function StudentHistory() {
         <div>
           <h2 className="pane-title">Historial de Casos Resueltos</h2>
           <p className="pane-subtitle">
-            Registro cronológico de todas tus posturas argumentativas y dictámenes emitidos por la IA.
+            Registro cronológico de todas tus posturas argumentativas, dictámenes de la IA y observaciones docentes.
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -119,6 +119,8 @@ export default function StudentHistory() {
             const scoreColor = getScoreColor(sub.score_total);
             const nivel = getNivel(sub.score_total);
             const r = sub.rubric_scores || {};
+            const hasTeacherComment = Boolean(sub.teacher_comment);
+            const hasFallacies = sub.fallacy_analysis?.has_fallacies;
 
             return (
               <div key={sub.id} className="history-card" onClick={() => setSelectedSub(sub)}>
@@ -135,12 +137,65 @@ export default function StudentHistory() {
                     <span className="score-nivel">{nivel}</span>
                   </div>
                 </div>
+
                 <div className="history-rubric-mini-grid">
                   <div className="rubric-mini-chip"><span className="chip-name">Estructura</span><span className="chip-val">{r.estructura_logica || '-'}/5</span></div>
                   <div className="rubric-mini-chip"><span className="chip-name">Relevancia</span><span className="chip-val">{r.relevancia_pertinencia || '-'}/5</span></div>
                   <div className="rubric-mini-chip"><span className="chip-name">Consistencia</span><span className="chip-val">{r.consistencia_logica || '-'}/5</span></div>
                   <div className="rubric-mini-chip"><span className="chip-name">Cohesión</span><span className="chip-val">{r.cohesion_calidad || '-'}/5</span></div>
                 </div>
+
+                {/* Badges de estado pedagógico */}
+                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.4rem', marginBottom: '0.2rem' }}>
+                  {hasTeacherComment && (
+                    <span style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      background: 'hsl(var(--primary-color) / 0.15)',
+                      color: 'hsl(var(--primary-color))',
+                      padding: '0.15rem 0.5rem',
+                      borderRadius: 'var(--radius-full)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.25rem'
+                    }}>
+                      <MessageSquare size={11} />
+                      Nota del Docente
+                    </span>
+                  )}
+                  {hasFallacies ? (
+                    <span style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      background: 'hsl(var(--danger-color) / 0.15)',
+                      color: 'hsl(var(--danger-color))',
+                      padding: '0.15rem 0.5rem',
+                      borderRadius: 'var(--radius-full)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.25rem'
+                    }}>
+                      <ShieldAlert size={11} />
+                      Falacias detectadas
+                    </span>
+                  ) : sub.fallacy_analysis ? (
+                    <span style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      background: 'hsl(var(--success-color) / 0.15)',
+                      color: 'hsl(var(--success-color))',
+                      padding: '0.15rem 0.5rem',
+                      borderRadius: 'var(--radius-full)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.25rem'
+                    }}>
+                      <ShieldCheck size={11} />
+                      Sin falacias
+                    </span>
+                  ) : null}
+                </div>
+
                 <div className="history-card-footer">
                   <span className="btn-text-link">Ver dictamen completo y análisis Toulmin <ChevronRight size={14} /></span>
                 </div>
@@ -206,7 +261,7 @@ export default function StudentHistory() {
         </div>
       )}
 
-      {/* Modal: Ver dictamen completo */}
+      {/* Modal: Ver dictamen completo con Comentarios Docentes y Falacias */}
       {selectedSub && (
         <div className="modal-overlay" onClick={() => setSelectedSub(null)}>
           <div className="modal-card-lg" onClick={(e) => e.stopPropagation()}>
@@ -220,6 +275,7 @@ export default function StudentHistory() {
               <button className="btn-icon-close" onClick={() => setSelectedSub(null)}><X size={18} /></button>
             </div>
             <div className="modal-body-scroll">
+              {/* Score Hero */}
               <div className="score-hero" style={{ marginBottom: '1.25rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                   <div className="score-badge-circle" style={{ borderColor: getScoreColor(selectedSub.score_total), color: getScoreColor(selectedSub.score_total) }}>
@@ -232,18 +288,143 @@ export default function StudentHistory() {
                   </div>
                 </div>
               </div>
+
+              {/* 1. OBSERVACIÓN MANUAL DEL DOCENTE (Si existe) */}
+              {selectedSub.teacher_comment && (
+                <div style={{
+                  marginBottom: '1.25rem',
+                  padding: '1rem',
+                  background: 'hsl(var(--primary-color) / 0.1)',
+                  border: '1.5px solid hsl(var(--primary-color) / 0.4)',
+                  borderRadius: 'var(--radius-md)'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem', color: 'hsl(var(--primary-color))' }}>
+                    <MessageSquare size={18} />
+                    <h4 style={{ fontSize: '0.98rem', fontWeight: 800, margin: 0 }}>
+                      Observación Pedagógica del Docente
+                    </h4>
+                  </div>
+                  <p style={{ fontSize: '0.92rem', color: 'hsl(var(--text-primary))', lineHeight: '1.6', margin: '0.3rem 0' }}>
+                    "{selectedSub.teacher_comment}"
+                  </p>
+                  {selectedSub.teacher_comment_at && (
+                    <span style={{ fontSize: '0.74rem', color: 'hsl(var(--text-muted))', display: 'block', marginTop: '0.4rem' }}>
+                      Registrado por tu docente el {formatDate(selectedSub.teacher_comment_at)}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* 2. DETECTOR DE FALACIAS LÓGICAS */}
+              {selectedSub.fallacy_analysis && (
+                <div style={{ marginBottom: '1.25rem' }}>
+                  <h4 className="section-title">
+                    {selectedSub.fallacy_analysis.has_fallacies ? (
+                      <ShieldAlert size={17} style={{ color: 'hsl(var(--danger-color))' }} />
+                    ) : (
+                      <ShieldCheck size={17} style={{ color: 'hsl(var(--success-color))' }} />
+                    )}
+                    Análisis de Falacias y Solidez Lógica
+                  </h4>
+
+                  {selectedSub.fallacy_analysis.has_fallacies && selectedSub.fallacy_analysis.fallacies?.length > 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                      <div style={{
+                        background: 'hsl(var(--danger-color) / 0.08)',
+                        border: '1px solid hsl(var(--danger-color) / 0.3)',
+                        borderRadius: 'var(--radius-sm)',
+                        padding: '0.65rem 0.85rem',
+                        fontSize: '0.85rem',
+                        color: 'hsl(var(--text-primary))'
+                      }}>
+                        <strong>Diagnóstico Inferencial:</strong> {selectedSub.fallacy_analysis.overall_logic_assessment || 'Se detectaron fallas lógicas en la construcción del argumento.'}
+                      </div>
+
+                      {selectedSub.fallacy_analysis.fallacies.map((fal, fIdx) => (
+                        <div key={fIdx} style={{
+                          background: 'hsl(var(--bg-card))',
+                          border: '1px solid hsl(var(--danger-color) / 0.4)',
+                          borderRadius: 'var(--radius-md)',
+                          padding: '0.85rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.4rem'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <span style={{
+                              background: 'hsl(var(--danger-color) / 0.15)',
+                              color: 'hsl(var(--danger-color))',
+                              padding: '0.2rem 0.6rem',
+                              borderRadius: 'var(--radius-full)',
+                              fontWeight: 700,
+                              fontSize: '0.8rem'
+                            }}>
+                              {fal.fallacy_name}
+                            </span>
+                          </div>
+
+                          <div style={{ fontSize: '0.84rem', color: 'hsl(var(--text-secondary))' }}>
+                            <strong>Texto observado: </strong>
+                            <em style={{ color: 'hsl(var(--text-primary))' }}>"{fal.detected_text}"</em>
+                          </div>
+
+                          <div style={{ fontSize: '0.84rem', color: 'hsl(var(--text-secondary))' }}>
+                            <strong>Por qué invalida el razonamiento: </strong>
+                            <span>{fal.explanation}</span>
+                          </div>
+
+                          <div style={{
+                            background: 'hsl(var(--success-color) / 0.08)',
+                            borderLeft: '3px solid hsl(var(--success-color))',
+                            padding: '0.5rem 0.75rem',
+                            borderRadius: '0 var(--radius-sm) var(--radius-sm) 0',
+                            fontSize: '0.83rem',
+                            marginTop: '0.2rem'
+                          }}>
+                            <strong style={{ color: 'hsl(var(--success-color))' }}>Corrección formal recomendada: </strong>
+                            <span>{fal.formal_correction}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div style={{
+                      background: 'hsl(var(--success-color) / 0.08)',
+                      border: '1px solid hsl(var(--success-color) / 0.3)',
+                      borderRadius: 'var(--radius-md)',
+                      padding: '0.75rem 1rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.6rem',
+                      fontSize: '0.86rem'
+                    }}>
+                      <ShieldCheck size={20} style={{ color: 'hsl(var(--success-color))', flexShrink: 0 }} />
+                      <div>
+                        <strong style={{ color: 'hsl(var(--success-color))' }}>Solidez Lógica Demostrada: </strong>
+                        <span>{selectedSub.fallacy_analysis?.overall_logic_assessment || 'No se identificaron falacias lógicas ni sesgos argumentativos en tu postura. Cumple con los cánones de inferencia jurídica válida.'}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Argumento Presentado */}
               <div style={{ marginBottom: '1.25rem' }}>
                 <h4 className="section-title"><FileText size={16} /> Tu Argumento Presentado</h4>
                 <div className="transcription-text-body" style={{ minHeight: 'auto', fontStyle: 'italic' }}>
                   "{selectedSub.student_argument}"
                 </div>
               </div>
+
+              {/* Dictamen Pedagógico IA */}
               {selectedSub.final_feedback && (
                 <div style={{ marginBottom: '1.25rem' }}>
                   <h4 className="section-title"><CheckCircle2 size={16} /> Dictamen Pedagógico de la IA</h4>
                   <div className="feedback-box">{selectedSub.final_feedback}</div>
                 </div>
               )}
+
+              {/* Desglose Toulmin */}
               {selectedSub.toulmin_analysis && (
                 <div style={{ marginBottom: '1.25rem' }}>
                   <h4 className="section-title"><Layers size={16} /> Desglose del Modelo de Toulmin</h4>

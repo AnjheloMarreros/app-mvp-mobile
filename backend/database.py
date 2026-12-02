@@ -1,7 +1,7 @@
 import os
 from datetime import datetime
 from sqlalchemy import (
-    create_engine, Column, Integer, String, Text, Boolean, DateTime, Float, ForeignKey
+    create_engine, Column, Integer, String, Text, Boolean, DateTime, Float, ForeignKey, text
 )
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
@@ -48,6 +48,7 @@ class ClassSession(Base):
     description = Column(Text, nullable=True)
     teacher_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
+    rubric_weights = Column(Text, nullable=True)  # JSON string con porcentajes por criterio
 
     # Relaciones
     teacher = relationship("User", back_populates="created_classes")
@@ -96,6 +97,9 @@ class EvaluationSubmission(Base):
     retrieved_laws = Column(Text, nullable=True)
     score_total = Column(Float, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
+    teacher_comment = Column(Text, nullable=True)
+    teacher_comment_at = Column(DateTime, nullable=True)
+    fallacy_analysis = Column(Text, nullable=True)  # JSON string
 
     # Relaciones
     student = relationship("User", back_populates="submissions")
@@ -103,6 +107,18 @@ class EvaluationSubmission(Base):
 
 def init_db():
     Base.metadata.create_all(bind=engine)
+    with engine.connect() as conn:
+        for alter_sql in [
+            "ALTER TABLE class_sessions ADD COLUMN rubric_weights TEXT;",
+            "ALTER TABLE evaluation_submissions ADD COLUMN teacher_comment TEXT;",
+            "ALTER TABLE evaluation_submissions ADD COLUMN teacher_comment_at DATETIME;",
+            "ALTER TABLE evaluation_submissions ADD COLUMN fallacy_analysis TEXT;"
+        ]:
+            try:
+                conn.execute(text(alter_sql))
+                conn.commit()
+            except Exception:
+                pass
 
 
 def get_db():
