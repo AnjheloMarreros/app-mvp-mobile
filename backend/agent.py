@@ -58,10 +58,11 @@ class RubricEvaluation(BaseModel):
 # ==========================================
 # 3. Model Configuration
 # ==========================================
-# Modelo principal y de respaldo con alta resiliencia
-primary_llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.2)
-fallback_llm = ChatGoogleGenerativeAI(model="gemini-2.0-flash", temperature=0.2)
-lite_llm = ChatGoogleGenerativeAI(model="gemini-1.5-flash", temperature=0.2)
+# Modelos disponibles para proyectos nuevos de Gemini Developer API.
+# Gemini 2.x ya no está disponible para cuentas/proyectos nuevos.
+primary_llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite", temperature=0.2)
+fallback_llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash", temperature=0.2)
+lite_llm = ChatGoogleGenerativeAI(model="gemini-3.1-flash-lite", temperature=0.2)
 llm = primary_llm.with_fallbacks([fallback_llm, lite_llm])
 
 embeddings = GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-2")
